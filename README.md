@@ -4,7 +4,7 @@
 
 **Your webcam can see your heartbeat.**
 
-quiver is a motion microscope that runs in the browser. It amplifies the invisible colour and motion changes in live video — blood pulsing through your face, a chest breathing across the room, a table trembling under a laptop fan — ×60 in real time, and measures your heart rate from your face without touching you.
+quiver is a motion microscope that runs in the browser. It amplifies the invisible colour and motion changes in live video ×60 in real time, such as the blood pulsing through your face or a table trembling under a laptop fan. It also measures your heart rate from your face without touching you.
 
 Everything runs on your GPU. No server, no model, no upload. The page makes zero network requests after it loads.
 
@@ -19,11 +19,11 @@ Everything runs on your GPU. No server, no model, no upload. The page makes zero
 | **Pulse** | Skin colour changes from blood volume | 0.7–2.5 Hz (narrows around your pulse once locked) | Gaussian / colour EVM, α = 60 |
 | **Breathing** | Sub-pixel motion of a chest, a pet, a sleeping baby | 0.15–0.8 Hz | Laplacian / motion EVM, α = 20, λc = 40 |
 | **Vibration** | Machines, strings, structures | 2–8 Hz | Laplacian / motion EVM, α = 20, λc = 20 |
-| **Custom** | Anything — every parameter exposed | you pick | either |
+| **Custom** | Anything, every parameter exposed | you pick | either |
 
-Views: **Magnified**, **Compare** (draggable before/after split), **Signal** (the amplified band alone, as a signed heat map — you can watch the blood-flow wave sweep across a face).
+Views: **Magnified**, **Compare** (draggable before/after split), **Signal** (the amplified band alone, as a signed heat map, where you can watch the blood-flow wave sweep across a face).
 
-Outputs: record a clip (MediaRecorder, up to 15 s, with the heartbeat audio if sound is on), save a snapshot, or share a heart-rate card. Recordings and snapshots carry a burned-in caption — the BPM, the pulse trace, the mode — so they explain themselves when posted. All written straight to your device.
+Outputs: record a clip (MediaRecorder, up to 15 s, with the heartbeat audio if sound is on), save a snapshot, or share a heart-rate card. Recordings and snapshots carry a burned-in caption with the BPM, pulse trace and mode, so they explain themselves when posted. All written straight to your device.
 
 Extras: **Sound** (M) plays a synthesised lub-dub on every detected beat (and a haptic tick on phones); the face ring animates while scanning and locks solid when the pulse is found; the visual band narrows around your pulse once locked.
 
@@ -38,13 +38,13 @@ video ─► YIQ (≤ 640 px) ─► Gaussian pyramid ─► [Laplacian bands]
 display = full-resolution video + diff        (or compare / signal / original)
 ```
 
-- **Colour mode** filters one blurred pyramid level (~32 px on the short side), band-passes every pixel in time, scales by α, bicubic-upsamples and adds the result back onto the *full-resolution* frame — so sharpness is preserved even though the temporal work happens at low resolution.
+- **Colour mode** filters one blurred pyramid level (~32 px on the short side), band-passes every pixel in time, scales by α, bicubic-upsamples and adds the result back onto the *full-resolution* frame, so sharpness is preserved even though the temporal work happens at low resolution.
 - **Motion mode** band-passes every Laplacian level, clips the gain per level with the paper's `α < λ/(8δ) − 1` rule (finest and coarsest levels get 0), and collapses the amplified bands back down.
 - The temporal filter is the paper's real-time IIR variant: `lo1 += r1·(x − lo1)`, `lo2 += r2·(x − lo2)`, `band = lo1 − lo2`, with `r = 1 − exp(−2π·f·dt)` recomputed from the measured frame interval so the band stays correct when the camera drops frames.
 - Frames are pulled with `requestVideoFrameCallback` so the filter is stepped exactly once per *video* frame, not per animation frame.
-- **Motion gate:** amplifying a moving scene only produces blurry ghosts (the band-pass of a moving edge is a smeared copy of it, ×50). A per-frame motion estimate — mean |Δ| of an 8×6 grid of block means (so sensor noise averages out), minus an adaptive floor — fades the gain toward 20 % the instant you or the camera move and eases it back over ~1.5 s of stillness; the HUD flips to *hold still*. In Pulse mode the flush is also confined to a feathered ellipse around the tracked face, so the background stays clean.
+- **Motion gate:** amplifying a moving scene only produces blurry ghosts (the band-pass of a moving edge is a smeared copy of it, ×50). A per-frame motion estimate (mean |Δ| of an 8×6 grid of block means, so sensor noise averages out, minus an adaptive floor) fades the gain toward 20 % the instant you or the camera move and eases it back over ~1.5 s of stillness; the HUD flips to *hold still*. In Pulse mode the flush is also confined to a feathered ellipse around the tracked face, so the background stays clean.
 
-**Heart rate:** the oval slides onto your face by itself (skin-pixel centroid of a 64×48 downsample, eased every fourth frame — no face model, no download). Inside it, the mean colour of skin pixels (YCbCr skin box) is sampled at ~30 Hz from a 48×48 canvas, resampled onto a uniform grid, run through three rPPG projections in parallel — POS (Wang 2017), CHROM (de Haan 2013) and plain normalised green — each with a 1.6 s sliding window, a 4th-order band-pass (a 2nd-order one leaks head sway into the 42 bpm band edge), a Hann window and a 2048-point FFT. Whichever projection gives the cleanest spectrum wins (with hysteresis, so the waveform phase does not jump). The dominant peak between 42 and 180 bpm is the estimate. Confidence = spectral SNR (fundamental + 2nd-harmonic lobes over the rest of the band, calibrated so noise-only traces score < 0.3 and never show a number) × how long the peak has stayed put × time accumulated; a persistence rule keeps a single noisy spectrum from yanking the number. Once locked, the magnifier's visual band is narrowed to ±0.35 Hz around the detected pulse, so the flush gets cleaner the longer you hold still.
+**Heart rate:** the oval slides onto your face by itself (skin-pixel centroid of a 64×48 downsample, eased every fourth frame, with no face model to download). Inside it, the mean colour of skin pixels (YCbCr skin box) is sampled at ~30 Hz from a 48×48 canvas, resampled onto a uniform grid, run through three rPPG projections in parallel (POS, Wang 2017; CHROM, de Haan 2013; and plain normalised green), each with a 1.6 s sliding window, a 4th-order band-pass (a 2nd-order one leaks head sway into the 42 bpm band edge), a Hann window and a 2048-point FFT. Whichever projection gives the cleanest spectrum wins (with hysteresis, so the waveform phase does not jump). The dominant peak between 42 and 180 bpm is the estimate. Confidence = spectral SNR (fundamental + 2nd-harmonic lobes over the rest of the band, calibrated so noise-only traces score < 0.3 and never show a number) × how long the peak has stayed put × time accumulated; a persistence rule keeps a single noisy spectrum from yanking the number. Once locked, the magnifier's visual band is narrowed to ±0.35 Hz around the detected pulse, so the flush gets cleaner the longer you hold still.
 
 ## Run it
 
@@ -82,9 +82,9 @@ Zero runtime dependencies. ~16 KB of JavaScript gzipped.
 
 ## Contributing
 
-Issues and pull requests are welcome — especially reports from cameras, lighting and skin tones where the lock is slow or wrong (include the HUD line: `fps · size · method snrN`). `npm test` must stay green; the DSP is deliberately dependency-free and testable in Node, so new estimator ideas should come with a synthetic-trace test.
+Issues and pull requests are welcome, especially reports from cameras, lighting and skin tones where the lock is slow or wrong (include the HUD line: `fps · size · method snrN`). `npm test` must stay green; the DSP is deliberately dependency-free and testable in Node, so new estimator ideas should come with a synthetic-trace test.
 
-## Honest limits
+## Limits
 
 - Remote PPG from a consumer webcam is typically within a few bpm of a chest strap in good, even light, and much worse in dim light, with head motion, with heavy makeup, or on very dark skin (less light gets back out). It is a toy that happens to be real science. Not a medical device.
 - Motion modes amplify *any* motion in band, including camera shake. Put the phone down.
@@ -92,11 +92,11 @@ Issues and pull requests are welcome — especially reports from cameras, lighti
 
 ## Credits
 
-**Made by [Zayd Mulani](https://github.com/zaydmulani09)** (@zaydmulani09) — building local-first AI tooling and dev infrastructure, shipping in public from New Jersey.
+Made by [Zayd Mulani](https://github.com/zaydmulani09) (@zaydmulani09) in New Jersey.
 
 quiver is an independent, from-scratch reimplementation of the published methods below, written in TypeScript/WebGL2 with zero runtime dependencies. None of MIT's reference code or sample footage is used (their release is licensed for non-commercial research only and the method is patented by MIT). quiver is free, non-commercial and educational.
 
-Type: [Instrument Serif](https://github.com/Instrument/instrument-serif) by Rodrigo Fuenzalida & Instrument, and [Geist / Geist Mono](https://vercel.com/font) by Vercel — both SIL Open Font License. Deployed on Vercel.
+Type: [Instrument Serif](https://github.com/Instrument/instrument-serif) by Rodrigo Fuenzalida & Instrument, and [Geist / Geist Mono](https://vercel.com/font) by Vercel, both SIL Open Font License. Deployed on Vercel.
 
 ### How to cite quiver
 
